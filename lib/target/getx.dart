@@ -6,25 +6,28 @@ import '../exporter/exporter.dart';
 import 'target.dart';
 
 class GetX extends Target {
-  GetX.withSheetData(super.sheetData) : super.withSheetData();
+  GetX({
+    required super.sheetData,
+    required super.outputDirPath,
+  });
 
   @override
-  List<Exporter> get exporters => const [
-        _GetHelper(),
-        _GetTranslations(),
+  List<Exporter> get exporters => [
+        _GetHelper(outputDirPath: outputDirPath),
+        _GetTranslations(outputDirPath: outputDirPath),
       ];
 }
 
-/// A file that contains the helper class for whole translation keys.
+/// 包含全部翻译 key 常量的帮助类文件
 ///
-/// It like this:
+/// 生成结果示例：
 /// ```dart
 /// abstract class L {
-///   static const key = 'value';
+///   static const greeting = 'greeting';
 /// }
 /// ```
 class _GetHelper extends Exporter {
-  const _GetHelper();
+  const _GetHelper({required super.outputDirPath});
 
   @override
   String get fileName => 'locales_helper';
@@ -39,13 +42,13 @@ class _GetHelper extends Exporter {
     final buffer = StringBuffer();
     buffer.writeln('abstract class $className {');
     final reg = RegExp(r'^[a-zA-Z0-9_]+$');
-    for (final entry in sheetData.data.entries) {
-      final keyTemp = entry.key.replaceAll(' ', '_');
+    for (final item in sheetData.items) {
+      final keyTemp = item.key.replaceAll(' ', '_');
       if (!reg.hasMatch(keyTemp)) continue;
-      if (entry.value.description != null) {
-        buffer.writeln('  /// ${entry.value.description}');
+      if (item.description != null) {
+        buffer.writeln('  /// ${item.description}');
       }
-      buffer.writeln("  static const $keyTemp = '${entry.key}';");
+      buffer.writeln("  static const $keyTemp = '${item.key}';");
     }
     buffer.writeln('}');
 
@@ -53,8 +56,12 @@ class _GetHelper extends Exporter {
   }
 }
 
+/// 包含全部语言翻译 Map 的文件
+///
+/// Plural/Select/Ordinal 词条输出 ICU 字符串作为 value，
+/// 需配合支持 ICU 的库（如 intl）使用。
 class _GetTranslations extends Exporter {
-  const _GetTranslations();
+  const _GetTranslations({required super.outputDirPath});
 
   @override
   String get fileName => 'locales';
@@ -74,16 +81,17 @@ class _GetTranslations extends Exporter {
     buffer.writeln();
     buffer.writeln('class $className extends Translations {');
     buffer.writeln('  @override');
+
     final mapDataTemp = <String, Map<String, String>>{};
     for (final language in sheetData.languages) {
       final temp = <String, String>{};
-      for (final e in sheetData.data.entries) {
-        final value = e.value.data[language];
-        if (value == null) continue;
-        temp[e.key] = value;
+      for (final item in sheetData.items) {
+        final value = _getXValue(item, language);
+        if (value != null) temp[item.key] = value;
       }
       mapDataTemp[language] = temp;
     }
+
     final mapString = const JsonEncoder.withIndent('  ').convert(mapDataTemp);
     buffer
         .writeln('  Map<String, Map<String, String>> get keys => $mapString;');
@@ -91,4 +99,30 @@ class _GetTranslations extends Exporter {
 
     await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
   }
+}
+
+// ── 工具函数 ────────────────────────────────────────────────────
+
+/// 为 GetX 获取词条在指定语言的值
+///
+/// - SimpleItem/PlaceholderItem：返回原始模板字符串（类型注解已去除）
+/// - PluralItem/SelectItem/OrdinalItem：返回 ICU 字符串
+/// - IcuItem：返回原始 ICU 字符串
+String? _getXValue(L10nItem item, String language) {
+  return switch (item) {
+    SimpleItem() => item.valueFor(language),
+    PlaceholderItem() => item.valueFor(language)?._stripTypes,
+    PluralItem() => item.toIcu(language),
+    SelectItem() => item.toIcu(language),
+    OrdinalItem() => item.toIcu(language),
+    IcuItem() => item.valueFor(language),
+  };
+}
+
+extension on String {
+  /// 去除 {name:type} 中的类型注解，还原为 {name}
+  String get _stripTypes => replaceAllMapped(
+        RegExp(r'\{(\w+):\w+\}'),
+        (m) => '{${m.group(1)!}}',
+      );
 }

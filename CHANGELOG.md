@@ -1,3 +1,16 @@
+## 1.0.0
+
+* Introduced a structured `L10nItem` sealed class hierarchy: `SimpleItem`, `PlaceholderItem`, `PluralItem`, `SelectItem`, `OrdinalItem`, `IcuItem`.
+* Refactored `L10nSheet` with a three-phase parsing pipeline (raw rows → key grouping → type inference).
+* Supported typed placeholders via `{name:type}` syntax (`int`, `double`, `num`, `datetime`).
+* Added `@plural(var)`, `@select(var)`, `@ordinal(var)` annotations for multi-form entries using `key[form]` sub-key rows.
+* Added `@icu` annotation for raw ICU string pass-through.
+* Annotation in `description` now accepts trailing text as the entry's human-readable description (e.g. `@select(gender)\n性别称谓`).
+* Extended `TextSpan` generation to `PluralItem`, `SelectItem`, and `OrdinalItem` in the `localizations` target, using `intl.Intl.pluralLogic` / `selectLogic`.
+* `localizations` target now skips `IcuItem` entries with a stderr warning instead of emitting invalid code.
+* Updated `arb` and `getx` targets to handle all new item types (ICU strings for complex forms).
+* Added `--config` / `-c` CLI flag to specify a custom config file path.
+
 ## 0.1.5
 
 * Bump **Dart About** packages version.

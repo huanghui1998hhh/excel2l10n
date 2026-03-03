@@ -12,20 +12,46 @@ import 'arb.dart';
 import 'getx.dart';
 import 'localizations.dart';
 
+/// 导出目标接口
+///
+/// 定义将本地化数据导出为特定格式的标准接口
 abstract class Target {
-  factory Target(L10nSheet sheetData) {
-    Target? result;
+  const Target({
+    required this.sheetData,
+    required this.outputDirPath,
+  });
 
-    final targetNode = Settings.map['target'];
+  final L10nSheet sheetData;
+  final String outputDirPath;
+
+  List<BaseExporter> get exporters;
+
+  Future<void> export() async =>
+      Future.wait(exporters.map((e) => e.export(sheetData)));
+}
+
+/// 目标工厂类
+///
+/// 负责根据配置创建对应的导出目标实例
+class TargetFactory {
+  const TargetFactory(this.settings);
+
+  final Settings settings;
+
+  /// 创建目标实例
+  Target create(L10nSheet sheetData) {
+    final targetNode = settings.targetNode;
+    final outputDirPath = settings.outputDirPath;
+
     final name = switch (targetNode) {
       final String e => e,
       {'name': final String e} => e,
-      _ => throw const _TargetSettingsError(),
+      _ => throw const TargetSettingsError(),
     };
 
     T possibleTargetValue<T>(String key, {required T defaultValue}) {
       if (targetNode is MapBase) {
-        return targetNode[key] ?? defaultValue;
+        return (targetNode[key] as T?) ?? defaultValue;
       } else {
         return defaultValue;
       }
@@ -34,18 +60,23 @@ abstract class Target {
     try {
       switch (name) {
         case 'getx':
-          result = GetX.withSheetData(sheetData);
+          return GetX(
+            sheetData: sheetData,
+            outputDirPath: outputDirPath,
+          );
         case 'arb':
-          result = Arb.withSheetData(
-            sheetData,
+          return Arb(
+            sheetData: sheetData,
+            outputDirPath: outputDirPath,
             genL10nYaml: possibleTargetValue(
               'genL10nYaml',
               defaultValue: false,
             ),
           );
         case 'localizations':
-          result = Localizations.withSheetData(
-            sheetData,
+          return Localizations(
+            sheetData: sheetData,
+            outputDirPath: outputDirPath,
             className: possibleTargetValue(
               'className',
               defaultValue: 'L',
@@ -61,28 +92,31 @@ abstract class Target {
           );
       }
     } catch (e) {
-      throw _TargetSettingsError(name);
+      if (e is TargetSettingsError) rethrow;
+      throw TargetSettingsError(name, e.toString());
     }
-    if (result == null) {
-      throw UnimplementedError('Unsupported target: $name');
-    }
-    current = result;
-    return result;
+
+    throw UnsupportedTargetError(name);
   }
-  const Target.withSheetData(this.sheetData);
-
-  static late final Target current;
-
-  final L10nSheet sheetData;
-  List<BaseExporter> get exporters;
-
-  Future<void> export() async =>
-      Future.wait(exporters.map((e) => e.exportWith(sheetData)));
 }
 
-class _TargetSettingsError extends FormatException {
-  const _TargetSettingsError([String? target])
-      : super('Yaml target($target) settings error');
+/// 目标配置错误
+class TargetSettingsError extends FormatException {
+  const TargetSettingsError([String? target, String? detail])
+      : super(
+          detail != null
+              ? 'Yaml target($target) settings error: $detail'
+              : 'Yaml target($target) settings error',
+        );
+}
+
+/// 不支持的目标错误
+class UnsupportedTargetError extends Error {
+  UnsupportedTargetError(this.target);
+  final String target;
+
+  @override
+  String toString() => 'Unsupported target: $target';
 }
 
 final dartFormatter = DartFormatter(

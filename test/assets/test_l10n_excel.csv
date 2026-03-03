@@ -1,0 +1,17 @@
+key,description,en,zh
+greeting,问候语,Hello,你好
+welcome,,"Hello, {name}",你好，{name}
+fileSize,,{size:double} MB,{size:double} MB
+itemCount,@plural(count),,
+itemCount[one],,{count} item,{count} 件
+itemCount[other],,{count} items,{count} 件
+userTitle,@select(gender),,
+userTitle[male],,Mr. {name},{name}先生
+userTitle[female],,Ms. {name},{name}女士
+userTitle[other],,Mt. {name},{name}其他
+rankLabel,@ordinal(position),,
+rankLabel[one],,{position}st,第{position}名
+rankLabel[two],,{position}nd,第{position}名
+rankLabel[few],,{position}rd,第{position}名
+rankLabel[other],,{position}th,第{position}名
+complex,@icu,"{c, plural, one{1 item} other{{c} items}}",
