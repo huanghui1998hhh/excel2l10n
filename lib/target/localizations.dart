@@ -236,7 +236,9 @@ $className lookup$className(Locale locale) {
 
 ''');
 
-    await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
+    await outputFile.writeAsString(
+      getDartFormatter(outputDirPath).format(buffer.toString()),
+    );
   }
 }
 
@@ -267,6 +269,7 @@ class _LocalizationsLanguage extends Exporter {
     buffer.writeln();
     buffer.writeln("import 'package:flutter/painting.dart';");
     buffer.writeln("import 'package:intl/intl.dart' as intl;");
+    buffer.writeln();
     buffer.writeln("import '${config.outputFileName}.dart';");
     if (config.genExtension) {
       buffer.writeln(
@@ -498,7 +501,9 @@ class _LocalizationsLanguage extends Exporter {
     buffer.writeln('}');
     buffer.writeln();
 
-    await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
+    await outputFile.writeAsString(
+      getDartFormatter(outputDirPath).format(buffer.toString()),
+    );
   }
 }
 
@@ -527,7 +532,9 @@ class _LocalizationsExtension extends NoOverrideExporter {
     buffer.writeln(
       'mixin ${config.getMixinName()} on ${config.className}Mixin {}',
     );
-    await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
+    await outputFile.writeAsString(
+      getDartFormatter(outputDirPath).format(buffer.toString()),
+    );
   }
 }
 
@@ -562,7 +569,9 @@ class _LocalizationsExtensionLanguage extends NoOverrideExporter {
       'mixin $mixinName on ${className}Mixin, ${config.getMixinName()} {}',
     );
 
-    await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
+    await outputFile.writeAsString(
+      getDartFormatter(outputDirPath).format(buffer.toString()),
+    );
   }
 }
 

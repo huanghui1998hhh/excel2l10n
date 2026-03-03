@@ -52,7 +52,9 @@ class _GetHelper extends Exporter {
     }
     buffer.writeln('}');
 
-    await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
+    await outputFile.writeAsString(
+      getDartFormatter(outputDirPath).format(buffer.toString()),
+    );
   }
 }
 
@@ -97,7 +99,9 @@ class _GetTranslations extends Exporter {
         .writeln('  Map<String, Map<String, String>> get keys => $mapString;');
     buffer.writeln('}');
 
-    await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
+    await outputFile.writeAsString(
+      getDartFormatter(outputDirPath).format(buffer.toString()),
+    );
   }
 }
 

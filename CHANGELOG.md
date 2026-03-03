@@ -1,3 +1,7 @@
+## 1.0.1
+
+* The Dart formatter now respects the target project's `analysis_options.yaml` — `formatter.page_width` and `formatter.trailing_commas` are automatically picked up, and the language version is derived from the project's `pubspec.yaml` SDK constraint.
+
 ## 1.0.0
 
 * Introduced a structured `L10nItem` sealed class hierarchy: `SimpleItem`, `PlaceholderItem`, `PluralItem`, `SelectItem`, `OrdinalItem`, `IcuItem`.
