@@ -62,6 +62,8 @@ class Localizations extends Target {
       ];
 }
 
+// ── 抽象基类文件生成器 ───────────────────────────────────────────
+
 class _Localizations extends Exporter {
   _Localizations({required this.config})
       : super(outputDirPath: config.outputDirPath);
@@ -131,24 +133,63 @@ abstract class $className with ${className}Mixin ${config.genExtension ? ', ${co
     buffer.writeln('}');
     buffer.writeln();
 
+    // 生成抽象 mixin，每个 L10nItem 对应一个抽象成员
     buffer.writeln('mixin ${className}Mixin {');
-    for (final e in sheetData.data.entries) {
-      final key = e.key;
-      final row = e.value;
-      final placeholderMatches = row.placeholderMatches;
-      if (row.description != null) {
-        buffer.writeln('  /// ${row.description}');
+    for (final item in sheetData.items) {
+      if (item is IcuItem) {
+        stderr.writeln(
+          '[localizations] warning: "${item.key}" is an IcuItem, skipped.',
+        );
+        continue;
       }
-      if (placeholderMatches.isEmpty) {
-        buffer.writeln('  String get $key;');
-      } else {
-        buffer.writeln(
-          '  String $key(${placeholderMatches.map((e) => 'String ${e.group(1)}').join(', ')});',
-        );
-        buffer.writeln();
-        buffer.writeln(
-          '  TextSpan ${key}Span(${placeholderMatches.map((e) => 'InlineSpan ${e.group(1)}').join(', ')});',
-        );
+      if (item.description != null) {
+        buffer.writeln('  /// ${item.description}');
+      }
+      switch (item) {
+        case SimpleItem():
+          buffer.writeln('  String get ${item.key};');
+
+        case PlaceholderItem():
+          final paramList =
+              item.params.map((p) => '${p.type.dartType} ${p.name}').join(', ');
+          buffer.writeln('  String ${item.key}($paramList);');
+          buffer.writeln();
+          final spanParams =
+              item.params.map((p) => 'InlineSpan ${p.name}').join(', ');
+          buffer.writeln('  TextSpan ${item.key}Span($spanParams);');
+
+        case PluralItem():
+          final paramList = item.allParams
+              .map((p) => '${p.type.dartType} ${p.name}')
+              .join(', ');
+          buffer.writeln('  String ${item.key}($paramList);');
+          buffer.writeln();
+          buffer.writeln(
+            '  TextSpan ${item.key}Span(${_spanSignature(item.pivotParam, PlaceholderType.numType, item.additionalParams)});',
+          );
+
+        case SelectItem():
+          final paramList = item.allParams
+              .map((p) => '${p.type.dartType} ${p.name}')
+              .join(', ');
+          buffer.writeln('  String ${item.key}($paramList);');
+          buffer.writeln();
+          buffer.writeln(
+            '  TextSpan ${item.key}Span(${_spanSignature(item.pivotParam, PlaceholderType.string, item.additionalParams)});',
+          );
+
+        case OrdinalItem():
+          final paramList = item.allParams
+              .map((p) => '${p.type.dartType} ${p.name}')
+              .join(', ');
+          buffer.writeln('  String ${item.key}($paramList);');
+          buffer.writeln();
+          buffer.writeln(
+            '  TextSpan ${item.key}Span(${_spanSignature(item.pivotParam, PlaceholderType.numType, item.additionalParams)});',
+          );
+
+        case IcuItem():
+          break; // 已在上方过滤，不可达
       }
       buffer.writeln();
     }
@@ -199,16 +240,7 @@ $className lookup$className(Locale locale) {
   }
 }
 
-extension on String {
-  String get firstUpperCase => this[0].toUpperCase() + substring(1);
-}
-
-final _placeholderReg = RegExp(r'\{(\w+)\}');
-
-extension on DataRow {
-  Iterable<RegExpMatch> get placeholderMatches =>
-      _placeholderReg.allMatches(data.values.first!);
-}
+// ── 具体语言实现文件生成器 ───────────────────────────────────────
 
 class _LocalizationsLanguage extends Exporter {
   _LocalizationsLanguage({
@@ -234,6 +266,7 @@ class _LocalizationsLanguage extends Exporter {
     buffer.writeln('// ignore_for_file: type=lint');
     buffer.writeln();
     buffer.writeln("import 'package:flutter/painting.dart';");
+    buffer.writeln("import 'package:intl/intl.dart' as intl;");
     buffer.writeln("import '${config.outputFileName}.dart';");
     if (config.genExtension) {
       buffer.writeln(
@@ -242,34 +275,223 @@ class _LocalizationsLanguage extends Exporter {
     }
     buffer.writeln();
     buffer.writeln(
-      'class ${config.getClassName(language: language)} extends $className ${config.genExtension ? 'with ${config.getMixinName(language: language)} ' : ''} {',
+      'class ${config.getClassName(language: language)} extends $className '
+      '${config.genExtension ? 'with ${config.getMixinName(language: language)} ' : ''}{',
     );
     buffer.writeln(
       "  ${config.getClassName(language: language)}([String locale = '$language']) : super(locale);",
     );
     buffer.writeln();
 
-    for (final e in sheetData.data.entries) {
-      final key = e.key;
-      final row = e.value;
-      final value =
-          row.data[language] ?? row.data.values.firstWhere((e) => e != null);
-      if (value == null) {
-        throw Exception('Value for $key all languages is null');
-      }
-      final placeholderMatches = row.placeholderMatches;
+    for (final item in sheetData.items) {
+      if (item is IcuItem) continue; // 已在抽象文件生成时发出警告，此处静默跳过
+
       buffer.writeln('  @override');
-      if (placeholderMatches.isEmpty) {
-        buffer.writeln("  String get $key => '${value.escaping}';");
-      } else {
-        buffer.writeln(
-          "String $key(${placeholderMatches.map((e) => 'String ${e.group(1)}').join(', ')}) => '${value.splitMapJoin(_placeholderReg, onMatch: (match) => '\${${match.group(1)}}', onNonMatch: (e) => e.escaping)}';",
-        );
-        buffer.writeln();
-        buffer.writeln('  @override');
-        buffer.writeln(
-          "  TextSpan ${key}Span(${placeholderMatches.map((e) => 'InlineSpan ${e.group(1)}').join(', ')}) => TextSpan(children: [${value.splitMapJoin(_placeholderReg, onMatch: (match) => '${match.group(1)},', onNonMatch: (e) => e.isEmpty ? '' : "TextSpan(text: '${e.escaping}'),")}],);",
-        );
+      switch (item) {
+        case SimpleItem():
+          final value = item.valueFor(language) ?? '';
+          buffer.writeln("  String get ${item.key} => '${value.escaping}';");
+
+        case PlaceholderItem():
+          final value = item.valueFor(language) ?? '';
+          final paramList =
+              item.params.map((p) => '${p.type.dartType} ${p.name}').join(', ');
+          final interpolated = value._transformForDart;
+          buffer.writeln(
+            "  String ${item.key}($paramList) => '$interpolated';",
+          );
+          buffer.writeln();
+          buffer.writeln('  @override');
+          final spanParams =
+              item.params.map((p) => 'InlineSpan ${p.name}').join(', ');
+          final spanChildren = value.splitMapJoin(
+            _typedPlaceholderReg,
+            onMatch: (m) => '${m.group(1)!},',
+            onNonMatch: (s) =>
+                s.isEmpty ? '' : "TextSpan(text: '${s.escaping}'),",
+          );
+          buffer.writeln(
+            '  TextSpan ${item.key}Span($spanParams) => '
+            'TextSpan(children: [$spanChildren],);',
+          );
+
+        case PluralItem():
+          final paramList = item.allParams
+              .map((p) => '${p.type.dartType} ${p.name}')
+              .join(', ');
+          final forms = item.translations[language] ??
+              item.translations.values.firstOrNull ??
+              const {};
+          buffer.writeln(
+            '  String ${item.key}($paramList) => intl.Intl.plural(',
+          );
+          buffer.writeln('    ${item.pivotParam},');
+          buffer.writeln('    locale: localeName,');
+          for (final entry in forms.entries) {
+            buffer.writeln(
+              "    ${entry.key.name}: '${entry.value._transformForDart}',",
+            );
+          }
+          // intl 要求 other 形式存在，若缺失则使用最后一个可用形式作为兜底
+          if (!forms.containsKey(PluralForm.other)) {
+            final fallback = forms.values.lastOrNull?._transformForDart ?? '';
+            buffer.writeln("    other: '$fallback',");
+          }
+          buffer.writeln('  );');
+          // Span 实现：使用 pluralLogic 直接返回 TextSpan
+          buffer.writeln();
+          buffer.writeln('  @override');
+          final pluralSpanSig = _spanSignature(
+            item.pivotParam,
+            PlaceholderType.numType,
+            item.additionalParams,
+          );
+          buffer.writeln(
+            '  TextSpan ${item.key}Span($pluralSpanSig) =>'
+            ' intl.Intl.pluralLogic(',
+          );
+          buffer.writeln('    ${item.pivotParam},');
+          buffer.writeln('    locale: localeName,');
+          for (final entry in forms.entries) {
+            final children = _toSpanChildren(
+              entry.value,
+              item.pivotParam,
+              item.additionalParams,
+            );
+            buffer.writeln(
+              '    ${entry.key.name}: TextSpan(children: [$children]),',
+            );
+          }
+          if (!forms.containsKey(PluralForm.other)) {
+            final fallbackTpl = forms.values.lastOrNull ?? '';
+            final children = _toSpanChildren(
+              fallbackTpl,
+              item.pivotParam,
+              item.additionalParams,
+            );
+            buffer.writeln('    other: TextSpan(children: [$children]),');
+          }
+          buffer.writeln('  );');
+
+        case SelectItem():
+          final paramList = item.allParams
+              .map((p) => '${p.type.dartType} ${p.name}')
+              .join(', ');
+          final cases = item.translations[language] ??
+              item.translations.values.firstOrNull ??
+              const {};
+          buffer.writeln(
+            '  String ${item.key}($paramList) => intl.Intl.select(',
+          );
+          buffer.writeln('    ${item.pivotParam},');
+          buffer.writeln('    {');
+          for (final entry in cases.entries) {
+            buffer.writeln(
+              "      '${entry.key}': '${entry.value._transformForDart}',",
+            );
+          }
+          buffer.writeln('    },');
+          buffer.writeln('    locale: localeName,');
+          buffer.writeln('  );');
+          // Span 实现：使用 selectLogic 直接返回 TextSpan
+          buffer.writeln();
+          buffer.writeln('  @override');
+          final selectSpanSig = _spanSignature(
+            item.pivotParam,
+            PlaceholderType.string,
+            item.additionalParams,
+          );
+          buffer.writeln(
+            '  TextSpan ${item.key}Span($selectSpanSig) =>'
+            ' intl.Intl.selectLogic(',
+          );
+          buffer.writeln('    ${item.pivotParam},');
+          buffer.writeln('    {');
+          for (final entry in cases.entries) {
+            final children = _toSpanChildren(
+              entry.value,
+              item.pivotParam,
+              item.additionalParams,
+            );
+            buffer.writeln(
+              "      '${entry.key}': TextSpan(children: [$children]),",
+            );
+          }
+          // selectLogic 要求 'other' 存在，若缺失则用最后一个可用形式兜底
+          if (!cases.containsKey('other')) {
+            final fallbackTpl = cases.values.lastOrNull ?? '';
+            final children = _toSpanChildren(
+              fallbackTpl,
+              item.pivotParam,
+              item.additionalParams,
+            );
+            buffer.writeln(
+              "      'other': TextSpan(children: [$children]),",
+            );
+          }
+          buffer.writeln('    },');
+          buffer.writeln('  );');
+
+        case OrdinalItem():
+          final paramList = item.allParams
+              .map((p) => '${p.type.dartType} ${p.name}')
+              .join(', ');
+          final forms = item.translations[language] ??
+              item.translations.values.firstOrNull ??
+              const {};
+          buffer.writeln(
+            '  String ${item.key}($paramList) => intl.Intl.plural(',
+          );
+          buffer.writeln('    ${item.pivotParam},');
+          buffer.writeln('    locale: localeName,');
+          for (final entry in forms.entries) {
+            buffer.writeln(
+              "    ${entry.key.name}: '${entry.value._transformForDart}',",
+            );
+          }
+          if (!forms.containsKey(PluralForm.other)) {
+            final fallback = forms.values.lastOrNull?._transformForDart ?? '';
+            buffer.writeln("    other: '$fallback',");
+          }
+          buffer.writeln('  );');
+          // Span 实现：OrdinalItem 同样借助 pluralLogic（intl 暂不提供独立
+          // ordinal logic，语义与 plural 一致）
+          buffer.writeln();
+          buffer.writeln('  @override');
+          final ordinalSpanSig = _spanSignature(
+            item.pivotParam,
+            PlaceholderType.numType,
+            item.additionalParams,
+          );
+          buffer.writeln(
+            '  TextSpan ${item.key}Span($ordinalSpanSig) =>'
+            ' intl.Intl.pluralLogic(',
+          );
+          buffer.writeln('    ${item.pivotParam},');
+          buffer.writeln('    locale: localeName,');
+          for (final entry in forms.entries) {
+            final children = _toSpanChildren(
+              entry.value,
+              item.pivotParam,
+              item.additionalParams,
+            );
+            buffer.writeln(
+              '    ${entry.key.name}: TextSpan(children: [$children]),',
+            );
+          }
+          if (!forms.containsKey(PluralForm.other)) {
+            final fallbackTpl = forms.values.lastOrNull ?? '';
+            final children = _toSpanChildren(
+              fallbackTpl,
+              item.pivotParam,
+              item.additionalParams,
+            );
+            buffer.writeln('    other: TextSpan(children: [$children]),');
+          }
+          buffer.writeln('  );');
+
+        case IcuItem():
+          break; // 已在上方过滤，不可达
       }
       buffer.writeln();
     }
@@ -279,6 +501,8 @@ class _LocalizationsLanguage extends Exporter {
     await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
   }
 }
+
+// ── Extension 文件生成器（可选，不覆盖已存在文件） ──────────────
 
 class _LocalizationsExtension extends NoOverrideExporter {
   _LocalizationsExtension({required this.config})
@@ -342,6 +566,82 @@ class _LocalizationsExtensionLanguage extends NoOverrideExporter {
   }
 }
 
+// ── 工具扩展 ────────────────────────────────────────────────────
+
 extension on String {
+  String get firstUpperCase => this[0].toUpperCase() + substring(1);
+}
+
+/// 匹配类型化占位符：{name} 或 {name:type}
+final _typedPlaceholderReg = RegExp(r'\{(\w+)(?::(\w+))?\}');
+
+extension on String {
+  /// 转换为 Dart 字符串插值格式，同时转义单引号和 $
+  ///
+  /// 例如："{count:int} item's" → "${count} item\'s"
+  String get _transformForDart => splitMapJoin(
+        _typedPlaceholderReg,
+        onMatch: (m) => '\${${m.group(1)!}}',
+        onNonMatch: (s) => s.escaping,
+      );
+
+  /// 转义 Dart 字符串字面量中的特殊字符（单引号和 $）
   String get escaping => replaceAll(r"'", r"\'").replaceAll(r'$', r'\$');
+}
+
+// ── 代码生成辅助函数 ─────────────────────────────────────────────
+
+/// 生成 Span 方法的参数签名字符串
+///
+/// Pivot 参数保持原始类型；Additional 参数替换为 [InlineSpan]。
+///
+/// 示例：`_spanSignature('count', numType, [])` → `'num count'`
+/// 示例：`_spanSignature('gender', string, [name])` → `'String gender, InlineSpan name'`
+String _spanSignature(
+  String pivotParam,
+  PlaceholderType pivotType,
+  List<PlaceholderParam> additionalParams,
+) {
+  final parts = [
+    '${pivotType.dartType} $pivotParam',
+    ...additionalParams.map((p) => 'InlineSpan ${p.name}'),
+  ];
+  return parts.join(', ');
+}
+
+/// 将本地化模板字符串转换为生成代码中 [TextSpan] children 列表片段
+///
+/// - 纯文本段 → `const TextSpan(text: '...')`
+/// - 占位符与 [pivotParam] 同名 → `TextSpan(text: '\$param')`（保持原始类型）
+/// - 占位符属于 [additionalParams] → 直接使用 [InlineSpan] 参数名
+///
+/// 示例：`_toSpanChildren('{count} item', 'count', [])` →
+///   `"TextSpan(text: '\$count'), const TextSpan(text: ' item')"`
+String _toSpanChildren(
+  String template,
+  String pivotParam,
+  List<PlaceholderParam> additionalParams,
+) {
+  final additionalNames = {for (final p in additionalParams) p.name};
+  final parts = <String>[];
+  template.splitMapJoin(
+    _typedPlaceholderReg,
+    onMatch: (m) {
+      final name = m.group(1)!;
+      if (name == pivotParam) {
+        parts.add("TextSpan(text: '\$$name')");
+      } else if (additionalNames.contains(name)) {
+        parts.add(name);
+      }
+      return '';
+    },
+    onNonMatch: (s) {
+      if (s.isNotEmpty) {
+        parts.add("const TextSpan(text: '${s.escaping}')");
+      }
+      return '';
+    },
+  );
+  if (parts.isEmpty) return "const TextSpan(text: '${template.escaping}')";
+  return parts.join(', ');
 }

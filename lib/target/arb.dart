@@ -71,12 +71,13 @@ class _ArbHelper extends Exporter {
     final arbTemplate = <String, dynamic>{};
     arbTemplate['@@locale'] = language;
 
-    for (final entry in sheetData.data.entries) {
-      final value = entry.value.data[language];
+    for (final item in sheetData.items) {
+      final value = _arbValue(item, language);
       if (value == null) continue;
-      final key = entry.key;
-      arbTemplate[key] = value;
-      arbTemplate['@$key'] = entry.value.toMetadata(language);
+
+      arbTemplate[item.key] = value;
+      final meta = _arbMetadata(item);
+      if (meta.isNotEmpty) arbTemplate['@${item.key}'] = meta;
     }
 
     await outputFile
@@ -84,18 +85,66 @@ class _ArbHelper extends Exporter {
   }
 }
 
-final _placeholderReg = RegExp(r'\{(\w+)\}');
+// ── ARB 值生成 ──────────────────────────────────────────────────
 
-extension on DataRow {
-  dynamic toMetadata(String language) {
-    final placeholders = _placeholderReg.allMatches(data[language]!);
+/// 为指定语言生成 ARB value 字符串
+String? _arbValue(L10nItem item, String language) {
+  return switch (item) {
+    SimpleItem() => item.valueFor(language),
+    // PlaceholderItem 需要去除类型注解：{count:int} → {count}
+    PlaceholderItem() => item.valueFor(language)?._stripTypes,
+    PluralItem() => item.toIcu(language),
+    SelectItem() => item.toIcu(language),
+    OrdinalItem() => item.toIcu(language),
+    IcuItem() => item.valueFor(language),
+  };
+}
 
-    return {
-      if (description != null) 'description': description,
-      if (placeholders.isNotEmpty)
-        'placeholders': {
-          for (final match in placeholders) match.group(1): {'type': 'String'},
-        },
-    };
+/// 生成 ARB @metadata 对象
+Map<String, dynamic> _arbMetadata(L10nItem item) {
+  final meta = <String, dynamic>{};
+  if (item.description != null) meta['description'] = item.description;
+
+  switch (item) {
+    case SimpleItem() || IcuItem():
+      // 无 placeholders 元数据
+      break;
+
+    case PlaceholderItem():
+      if (item.params.isNotEmpty) {
+        meta['placeholders'] = {
+          for (final p in item.params) p.name: {'type': p.type.arbType},
+        };
+      }
+
+    case PluralItem():
+      meta['placeholders'] = {
+        item.pivotParam: {'type': 'num'},
+        for (final p in item.additionalParams) p.name: {'type': p.type.arbType},
+      };
+
+    case SelectItem():
+      meta['placeholders'] = {
+        item.pivotParam: {'type': 'String'},
+        for (final p in item.additionalParams) p.name: {'type': p.type.arbType},
+      };
+
+    case OrdinalItem():
+      meta['placeholders'] = {
+        item.pivotParam: {'type': 'num'},
+        for (final p in item.additionalParams) p.name: {'type': p.type.arbType},
+      };
   }
+
+  return meta;
+}
+
+// ── 工具扩展 ────────────────────────────────────────────────────
+
+extension on String {
+  /// 去除 {name:type} 中的类型注解，还原为 ARB 格式的 {name}
+  String get _stripTypes => replaceAllMapped(
+        RegExp(r'\{(\w+):\w+\}'),
+        (m) => '{${m.group(1)!}}',
+      );
 }

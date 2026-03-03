@@ -18,40 +18,44 @@ void main(List<String> arguments) async {
     // 3. 获取所有工作表数据
     final sheets = await platform.getSheets();
     if (sheets.isEmpty) {
-      print('警告: 没有找到任何工作表');
+      print('warning: no sheets found');
       return;
     }
 
-    print('找到 ${sheets.length} 个工作表: ${sheets.map((e) => e.title).join(', ')}');
+    print(
+      'found ${sheets.length} sheet(s): ${sheets.map((e) => e.title).join(', ')}',
+    );
 
     // 4. 获取并合并所有本地化数据
     final sheetsData = (await Future.wait(sheets.map(platform.getL10nSheet)))
         .reduce((a, b) => a + b);
 
-    print('共 ${sheetsData.data.length} 个翻译键, 支持 ${sheetsData.languages.length} 种语言');
+    print(
+      '${sheetsData.items.length} key(s), ${sheetsData.languages.length} language(s)',
+    );
 
     // 5. 创建目标并导出
     final targetFactory = TargetFactory(settings);
     final target = targetFactory.create(sheetsData);
     await target.export();
 
-    print('导出完成! 输出目录: ${settings.outputDirPath}');
+    print('done. output: ${settings.outputDirPath}');
   } on SettingsFileNotFoundError catch (e) {
-    _exitWithError('配置错误: $e');
+    _exitWithError('config error: $e');
   } on SettingsFileEmptyError catch (e) {
-    _exitWithError('配置错误: $e');
+    _exitWithError('config error: $e');
   } on SettingsFormatError catch (e) {
-    _exitWithError('配置格式错误: $e');
+    _exitWithError('config format error: $e');
   } on PlatformSettingsError catch (e) {
-    _exitWithError('平台配置错误: $e');
+    _exitWithError('platform config error: $e');
   } on UnsupportedPlatformError catch (e) {
     _exitWithError('$e');
   } on TargetSettingsError catch (e) {
-    _exitWithError('目标配置错误: $e');
+    _exitWithError('target config error: $e');
   } on UnsupportedTargetError catch (e) {
     _exitWithError('$e');
   } catch (e, stackTrace) {
-    _exitWithError('发生未知错误: $e\n$stackTrace');
+    _exitWithError('unexpected error: $e\n$stackTrace');
   }
 }
 
@@ -72,6 +76,6 @@ String _parseConfigPath(List<String> arguments) {
 
 /// 打印错误并退出
 Never _exitWithError(String message) {
-  stderr.writeln('错误: $message');
+  stderr.writeln('error: $message');
   exit(1);
 }

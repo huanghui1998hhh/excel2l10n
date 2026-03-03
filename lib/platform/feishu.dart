@@ -55,10 +55,12 @@ class Feishu implements Platform {
       }
 
       return sheets
-          .map((e) => Sheet(
-                e['sheet_id'] as String,
-                e['title'] as String,
-              ),)
+          .map(
+            (e) => Sheet(
+              e['sheet_id'] as String,
+              e['title'] as String,
+            ),
+          )
           .toList();
     } on DioException catch (e) {
       throw FeishuApiError('获取工作表列表请求失败: ${e.message}');
