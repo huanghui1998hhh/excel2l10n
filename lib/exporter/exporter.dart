@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import '../excel/excel.dart';
-import '../settings.dart';
 
+/// 导出器基类
 abstract class BaseExporter {
-  const BaseExporter();
+  const BaseExporter({required this.outputDirPath});
+
+  final String outputDirPath;
 
   String get fileName;
   String? get extensionName;
@@ -12,23 +14,20 @@ abstract class BaseExporter {
   String get fullFileName =>
       '$fileName${extensionName == null ? '' : '.$extensionName'}';
 
-  Future<void> exportWith(L10nSheet sheetData);
+  String get fullPath => '$outputDirPath/$fullFileName';
+
+  Future<void> export(L10nSheet sheetData);
 }
 
+/// 单文件导出器
+///
 /// One exporter for one file
 abstract class Exporter extends BaseExporter {
-  const Exporter();
+  const Exporter({required super.outputDirPath});
 
   @override
-  String get fileName;
-  @override
-  String? get extensionName;
-
-  @override
-  Future<void> exportWith(L10nSheet sheetData) async {
-    File outputFile = File(
-      '${Settings.outputDirPath}/$fullFileName',
-    );
+  Future<void> export(L10nSheet sheetData) async {
+    File outputFile = File(fullPath);
     outputFile = await outputFile.create(recursive: true);
     await buildFile(outputFile, sheetData);
   }
@@ -36,14 +35,13 @@ abstract class Exporter extends BaseExporter {
   Future<void> buildFile(File outputFile, L10nSheet sheetData);
 }
 
+/// 不覆盖已存在文件的导出器
 abstract class NoOverrideExporter extends Exporter {
-  const NoOverrideExporter();
+  const NoOverrideExporter({required super.outputDirPath});
 
   @override
-  Future<void> exportWith(L10nSheet sheetData) async {
-    File outputFile = File(
-      '${Settings.outputDirPath}/$fullFileName',
-    );
+  Future<void> export(L10nSheet sheetData) async {
+    File outputFile = File(fullPath);
     if (outputFile.existsSync()) {
       return;
     }

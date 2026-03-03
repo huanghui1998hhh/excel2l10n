@@ -2,72 +2,79 @@ import 'dart:io';
 
 import '../excel/excel.dart';
 import '../exporter/exporter.dart';
-import '../settings.dart';
 import 'target.dart';
 
-Localizations get currentTarget => Target.current as Localizations;
-
-class Localizations extends Target {
-  Localizations.withSheetData(
-    super.sheetData, {
+/// Localizations 配置
+///
+/// 用于在各个 Exporter 之间共享配置
+class LocalizationsConfig {
+  const LocalizationsConfig({
     required this.outputFileName,
     required this.className,
     required this.genExtension,
-  })  : exporters = [
-          const _Localizations(),
-          for (final language in sheetData.languages)
-            _LocalizationsLanguage(
-              language: language,
-            ),
-          if (genExtension) ...[
-            const _LocalizationsExtension(),
-            for (final language in sheetData.languages)
-              _LocalizationsExtensionLanguage(
-                language: language,
-              ),
-          ],
-        ],
-        super.withSheetData();
+    required this.outputDirPath,
+  });
 
   final String outputFileName;
-  final bool genExtension;
   final String className;
+  final bool genExtension;
+  final String outputDirPath;
 
   String getClassName({String? language}) =>
       language == null ? className : '$className${language.firstUpperCase}';
+
   String getMixinName({String? language}) =>
       '${className}Extension${language == null ? '' : language.firstUpperCase}Mixin';
-
-  @override
-  final List<Exporter> exporters;
 }
 
-abstract class _LocalizationsLanguageExporter extends Exporter {
-  const _LocalizationsLanguageExporter();
+class Localizations extends Target {
+  Localizations({
+    required super.sheetData,
+    required super.outputDirPath,
+    required String outputFileName,
+    required String className,
+    required bool genExtension,
+  }) : _config = LocalizationsConfig(
+          outputFileName: outputFileName,
+          className: className,
+          genExtension: genExtension,
+          outputDirPath: outputDirPath,
+        );
+
+  final LocalizationsConfig _config;
 
   @override
-  Future<void> exportWith(L10nSheet sheetData) async {
-    File outputFile = File(
-      '${Settings.outputDirPath}/$fullFileName',
-    );
-    if (outputFile.existsSync()) {
-      return;
-    }
-    outputFile = await outputFile.create(recursive: true);
-    await buildFile(outputFile, sheetData);
-  }
+  List<Exporter> get exporters => [
+        _Localizations(config: _config),
+        for (final language in sheetData.languages)
+          _LocalizationsLanguage(
+            language: language,
+            config: _config,
+          ),
+        if (_config.genExtension) ...[
+          _LocalizationsExtension(config: _config),
+          for (final language in sheetData.languages)
+            _LocalizationsExtensionLanguage(
+              language: language,
+              config: _config,
+            ),
+        ],
+      ];
 }
 
 class _Localizations extends Exporter {
-  const _Localizations();
+  _Localizations({required this.config})
+      : super(outputDirPath: config.outputDirPath);
+
+  final LocalizationsConfig config;
 
   @override
-  String get fileName => currentTarget.outputFileName;
+  String get fileName => config.outputFileName;
 
   @override
   String? get extensionName => 'dart';
 
-  String get className => currentTarget.className;
+  String get className => config.className;
 
   @override
   Future<void> buildFile(File outputFile, L10nSheet sheetData) async {
@@ -87,16 +94,15 @@ import 'package:intl/intl.dart' as intl;
 
     final languages = sheetData.languages;
     for (final language in languages) {
-      buffer.writeln("import 'app_localizations_$language.dart';");
+      buffer.writeln("import '${config.outputFileName}_$language.dart';");
     }
-    if (currentTarget.genExtension) {
-      buffer
-          .writeln("import 'extension_${currentTarget.outputFileName}.dart';");
+    if (config.genExtension) {
+      buffer.writeln("import 'extension_${config.outputFileName}.dart';");
     }
     buffer.writeln();
 
     buffer.writeln('''
-abstract class $className with ${className}Mixin ${currentTarget.genExtension ? ', ${currentTarget.getMixinName()} ' : ''} {
+abstract class $className with ${className}Mixin ${config.genExtension ? ', ${config.getMixinName()} ' : ''} {
   $className(String locale) : localeName = intl.Intl.canonicalizedLocale(locale);
 
   final String localeName;
@@ -205,19 +211,21 @@ extension on DataRow {
 }
 
 class _LocalizationsLanguage extends Exporter {
-  const _LocalizationsLanguage({
+  _LocalizationsLanguage({
     required this.language,
-  });
+    required this.config,
+  }) : super(outputDirPath: config.outputDirPath);
+
+  final String language;
+  final LocalizationsConfig config;
 
   @override
-  String get fileName => '${currentTarget.outputFileName}_$language';
+  String get fileName => '${config.outputFileName}_$language';
 
   @override
   String? get extensionName => 'dart';
 
-  String get className => currentTarget.className;
-
-  final String language;
+  String get className => config.className;
 
   @override
   Future<void> buildFile(File outputFile, L10nSheet sheetData) async {
@@ -226,18 +234,18 @@ class _LocalizationsLanguage extends Exporter {
     buffer.writeln('// ignore_for_file: type=lint');
     buffer.writeln();
     buffer.writeln("import 'package:flutter/painting.dart';");
-    buffer.writeln("import '${currentTarget.outputFileName}.dart';");
-    if (currentTarget.genExtension) {
+    buffer.writeln("import '${config.outputFileName}.dart';");
+    if (config.genExtension) {
       buffer.writeln(
-        "import 'extension_${currentTarget.outputFileName}_$language.dart';",
+        "import 'extension_${config.outputFileName}_$language.dart';",
       );
     }
     buffer.writeln();
     buffer.writeln(
-      'class ${currentTarget.getClassName(language: language)} extends $className ${currentTarget.genExtension ? 'with ${currentTarget.getMixinName(language: language)} ' : ''} {',
+      'class ${config.getClassName(language: language)} extends $className ${config.genExtension ? 'with ${config.getMixinName(language: language)} ' : ''} {',
     );
     buffer.writeln(
-      "  ${currentTarget.getClassName(language: language)}([String locale = '$language']) : super(locale);",
+      "  ${config.getClassName(language: language)}([String locale = '$language']) : super(locale);",
     );
     buffer.writeln();
 
@@ -272,57 +280,62 @@ class _LocalizationsLanguage extends Exporter {
   }
 }
 
-class _LocalizationsExtension extends _LocalizationsLanguageExporter {
-  const _LocalizationsExtension();
+class _LocalizationsExtension extends NoOverrideExporter {
+  _LocalizationsExtension({required this.config})
+      : super(outputDirPath: config.outputDirPath);
+
+  final LocalizationsConfig config;
 
   @override
-  String get fileName => 'extension_${currentTarget.outputFileName}';
+  String get fileName => 'extension_${config.outputFileName}';
 
   @override
   String? get extensionName => 'dart';
 
-  String get mixinName => currentTarget.getMixinName();
+  String get mixinName => config.getMixinName();
 
   @override
   Future<void> buildFile(File outputFile, L10nSheet sheetData) async {
     final buffer = StringBuffer();
-    buffer.writeln("import '${currentTarget.outputFileName}.dart';");
+    buffer.writeln("import '${config.outputFileName}.dart';");
     buffer.writeln();
 
     buffer.writeln(
-      'mixin ${currentTarget.getMixinName()} on ${currentTarget.className}Mixin {}',
+      'mixin ${config.getMixinName()} on ${config.className}Mixin {}',
     );
     await outputFile.writeAsString(dartFormatter.format(buffer.toString()));
   }
 }
 
 class _LocalizationsExtensionLanguage extends NoOverrideExporter {
-  const _LocalizationsExtensionLanguage({
+  _LocalizationsExtensionLanguage({
     required this.language,
-  });
+    required this.config,
+  }) : super(outputDirPath: config.outputDirPath);
 
   final String language;
+  final LocalizationsConfig config;
 
   @override
-  String get fileName => 'extension_${currentTarget.outputFileName}_$language';
+  String get fileName => 'extension_${config.outputFileName}_$language';
 
   @override
   String? get extensionName => 'dart';
 
-  String get className => currentTarget.className;
-  String get mixinName => currentTarget.getMixinName(language: language);
+  String get className => config.className;
+  String get mixinName => config.getMixinName(language: language);
 
   @override
   Future<void> buildFile(File outputFile, L10nSheet sheetData) async {
     final buffer = StringBuffer();
 
-    buffer.writeln("import '${currentTarget.outputFileName}.dart';");
+    buffer.writeln("import '${config.outputFileName}.dart';");
     buffer.writeln(
-      "import 'extension_${currentTarget.outputFileName}.dart';",
+      "import 'extension_${config.outputFileName}.dart';",
     );
     buffer.writeln();
     buffer.writeln(
-      'mixin $mixinName on ${className}Mixin, ${currentTarget.getMixinName()} {}',
+      'mixin $mixinName on ${className}Mixin, ${config.getMixinName()} {}',
     );
 
     await outputFile.writeAsString(dartFormatter.format(buffer.toString()));

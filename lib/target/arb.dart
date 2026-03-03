@@ -3,23 +3,30 @@ import 'dart:io';
 
 import '../excel/excel.dart';
 import '../exporter/exporter.dart';
-import '../settings.dart';
 import 'target.dart';
 
 class Arb extends Target {
-  Arb.withSheetData(super.sheetData, {required bool genL10nYaml})
-      : exporters = [
-          if (genL10nYaml) const _L10nYaml(),
-          for (final language in sheetData.languages) _ArbHelper(language),
-        ],
-        super.withSheetData();
+  Arb({
+    required super.sheetData,
+    required super.outputDirPath,
+    required bool genL10nYaml,
+  }) : _genL10nYaml = genL10nYaml;
+
+  final bool _genL10nYaml;
 
   @override
-  final List<BaseExporter> exporters;
+  List<BaseExporter> get exporters => [
+        if (_genL10nYaml) _L10nYaml(outputDirPath: outputDirPath),
+        for (final language in sheetData.languages)
+          _ArbHelper(
+            language: language,
+            outputDirPath: outputDirPath,
+          ),
+      ];
 }
 
 class _L10nYaml extends BaseExporter {
-  const _L10nYaml();
+  const _L10nYaml({required super.outputDirPath});
 
   @override
   String get fileName => 'l10n';
@@ -30,13 +37,14 @@ class _L10nYaml extends BaseExporter {
   String get outputClassName => 'L';
 
   @override
-  Future<void> exportWith(L10nSheet sheetData) async {
+  Future<void> export(L10nSheet sheetData) async {
+    // l10n.yaml 应该放在项目根目录，而不是 output 目录
     File outputFile = File(fullFileName);
     outputFile = await outputFile.create(recursive: true);
 
     await outputFile.writeAsString('''
-arb-dir: ${Settings.outputDirPath}
-output-dir: ${Settings.outputDirPath}/gen
+arb-dir: $outputDirPath
+output-dir: $outputDirPath/gen
 template-arb-file: app_${sheetData.languages.first}.arb
 synthetic-package: false
 output-class: $outputClassName
@@ -45,7 +53,10 @@ output-class: $outputClassName
 }
 
 class _ArbHelper extends Exporter {
-  const _ArbHelper(this.language);
+  const _ArbHelper({
+    required this.language,
+    required super.outputDirPath,
+  });
 
   @override
   String get fileName => 'app_$language';

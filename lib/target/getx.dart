@@ -6,12 +6,15 @@ import '../exporter/exporter.dart';
 import 'target.dart';
 
 class GetX extends Target {
-  GetX.withSheetData(super.sheetData) : super.withSheetData();
+  GetX({
+    required super.sheetData,
+    required super.outputDirPath,
+  });
 
   @override
-  List<Exporter> get exporters => const [
-        _GetHelper(),
-        _GetTranslations(),
+  List<Exporter> get exporters => [
+        _GetHelper(outputDirPath: outputDirPath),
+        _GetTranslations(outputDirPath: outputDirPath),
       ];
 }
 
@@ -24,7 +27,7 @@ class GetX extends Target {
 /// }
 /// ```
 class _GetHelper extends Exporter {
-  const _GetHelper();
+  const _GetHelper({required super.outputDirPath});
 
   @override
   String get fileName => 'locales_helper';
@@ -54,7 +57,7 @@ class _GetHelper extends Exporter {
 }
 
 class _GetTranslations extends Exporter {
-  const _GetTranslations();
+  const _GetTranslations({required super.outputDirPath});
 
   @override
   String get fileName => 'locales';
