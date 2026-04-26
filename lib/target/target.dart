@@ -129,7 +129,9 @@ DartFormatter getDartFormatter(String outputDirPath) {
   final projectRoot = _findProjectRoot(outputDirPath);
   final cacheKey = projectRoot ?? outputDirPath;
   return _formatterCache.putIfAbsent(
-      cacheKey, () => _buildFormatter(projectRoot));
+    cacheKey,
+    () => _buildFormatter(projectRoot),
+  );
 }
 
 String? _findProjectRoot(String startPath) {
